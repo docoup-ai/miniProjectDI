@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🧶 코바늘 도안 자동 생성</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+    background: #f9f5f0; min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 36px 20px 60px;
+  }
+  .api-bar {
+    display: flex; align-items: center; gap: 10px; background: white;
+    border: 1.5px solid #e8ddd0; border-radius: 14px; padding: 10px 16px;
+    width: 100%; max-width: 860px; margin-bottom: 20px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+  }
+  .api-bar label { font-size: 12px; color: #b09070; font-weight: 600; white-space: nowrap; }
+  .api-bar input { flex: 1; border: none; outline: none; font-size: 13px; color: #5a3e2b; background: transparent; font-family: monospace; }
+  .eye-btn { background: none; border: none; cursor: pointer; font-size: 16px; color: #b09070; }
+
+  .header { text-align: center; margin-bottom: 28px; }
+  .header h1 { font-size: 22px; font-weight: 800; color: #5a3e2b; }
+  .header p  { font-size: 13px; color: #b09070; margin-top: 5px; }
+
+
+  .main-row { display: flex; align-items: flex-start; gap: 24px; width: 100%; max-width: 860px; }
+  .left-col  { display: flex; flex-direction: column; align-items: center; }
+
+  .upload-box {
+    width: 210px; min-width: 210px; height: 300px;
+    border: 2.5px dashed #c9b49a; border-radius: 20px; background: white;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; cursor: pointer; transition: all 0.2s; flex-shrink: 0;
+    position: relative; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+  }
+  .upload-box:hover { border-color: #a07850; background: #fdf8f2; }
+  .upload-box input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; z-index: 2; }
+  #previewImg { display: none; width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; border-radius: 18px; z-index: 1; }
+  .upload-placeholder { display: flex; flex-direction: column; align-items: center; gap: 10px; z-index: 0; }
+  .upload-icon  { font-size: 38px; opacity: 0.3; }
+  .upload-label { font-size: 13px; color: #b09070; font-weight: 600; }
+  .upload-sub   { font-size: 11px; color: #cbb090; }
+
+  .analyze-btn {
+    width: 210px; min-width: 210px; margin-top: 10px; padding: 12px;
+    background: #7b5c3a; color: white; border: none; border-radius: 14px;
+    font-size: 13.5px; font-weight: 700; cursor: pointer;
+    transition: background 0.2s, transform 0.1s; font-family: inherit;
+  }
+  .analyze-btn:hover:not(:disabled) { background: #5a3e2b; transform: translateY(-1px); }
+  .analyze-btn:disabled { background: #c8b49a; cursor: not-allowed; }
+
+  .arrow { font-size: 34px; color: #c8b49a; flex-shrink: 0; margin-top: 120px; user-select: none; }
+
+  .result-box {
+    flex: 1; background: white; border-radius: 22px; border: 1.5px solid #e8ddd0;
+    padding: 24px 22px 20px; box-shadow: 0 4px 24px rgba(0,0,0,0.06);
+    min-height: 340px; display: flex; flex-direction: column;
+  }
+  .empty-state {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; color: #c8b49a;
+  }
+  .empty-state .big { font-size: 48px; opacity: 0.4; }
+  .empty-state p { font-size: 13px; text-align: center; line-height: 1.8; }
+
+  .loading-state {
+    display: none; flex: 1; flex-direction: column;
+    align-items: center; justify-content: center; gap: 16px; color: #a07850;
+  }
+  .loading-state.show { display: flex; }
+  .spinner { width: 44px; height: 44px; border: 4px solid #f0e4d0; border-top-color: #a07850; border-radius: 50%; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-state p { font-size: 13px; font-weight: 600; }
+
+  .result-content { display: none; flex-direction: column; flex: 1; }
+  .result-content.show { display: flex; }
+  .result-title { font-size: 13.5px; font-weight: 700; color: #7b5c3a; margin-bottom: 14px; display: flex; align-items: center; gap: 6px; }
+  .summary-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 16px; }
+  .tag { background: #fdf0e0; border: 1px solid #e8d0b0; border-radius: 20px; padding: 4px 12px; font-size: 11.5px; color: #7b5c3a; font-weight: 600; }
+  .content-area { display: flex; gap: 18px; flex: 1; align-items: flex-start; }
+  .bunny-wrap { position: relative; flex-shrink: 0; }
+  .part-btn {
+    position: absolute; width: 26px; height: 26px; border-radius: 50%;
+    border: 2.5px solid rgba(255,255,255,0.85); color: white; font-size: 11px; font-weight: 800;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.2); transition: transform 0.15s, box-shadow 0.15s; z-index: 10;
+  }
+  .part-btn:hover, .part-btn.lit { transform: scale(1.3); box-shadow: 0 0 0 3px rgba(255,255,255,0.8), 0 5px 16px rgba(0,0,0,0.2); }
+  .parts-list { display: flex; flex-direction: column; gap: 7px; flex: 1; justify-content: center; }
+  .part-item {
+    display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: #6a4e35;
+    cursor: pointer; padding: 6px 10px; border-radius: 10px; transition: background 0.15s; font-weight: 500;
+  }
+  .part-item:hover, .part-item.lit { background: #f5ede3; }
+  .part-dot { width: 22px; height: 22px; border-radius: 50%; color: white; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .part-item .pcnt { margin-left: auto; font-size: 11px; color: #b09070; }
+  .hint { margin-top: 14px; text-align: center; font-size: 11.5px; color: #bba880; border-top: 1px solid #f0e8dc; padding-top: 12px; }
+  .error-box { display: none; background: #fff0f0; border: 1px solid #ffcccc; border-radius: 12px; padding: 14px 16px; margin-top: 10px; font-size: 13px; color: #c0392b; line-height: 1.6; }
+  .error-box.show { display: block; }
+
+  /* ── 모달 ──────────────────────────────── */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(50,30,10,0.3); z-index: 300;
+    align-items: center; justify-content: center; backdrop-filter: blur(2px);
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: white; border-radius: 24px;
+    width: min(760px, 95vw); max-height: 88vh;
+    overflow-y: auto; padding: 28px 26px 24px;
+    position: relative; box-shadow: 0 16px 48px rgba(0,0,0,0.18);
+    animation: slideUp 0.2s ease;
+  }
+  @keyframes slideUp { from{transform:translateY(20px);opacity:0} to{transform:translateY(0);opacity:1} }
+  .modal-close {
+    position: absolute; top: 16px; right: 18px;
+    background: #f5ede3; border: none; width: 32px; height: 32px; border-radius: 50%;
+    font-size: 15px; cursor: pointer; color: #7b5c3a;
+    display: flex; align-items: center; justify-content: center; transition: background 0.15s;
+  }
+  .modal-close:hover { background: #e8d8c4; }
+  .modal-header h2 { font-size: 18px; font-weight: 800; color: #4a2e14; margin-bottom: 3px; }
+  .modal-header .msub { font-size: 12px; color: #b09070; margin-bottom: 16px; }
+
+  /* 글도안 + 그림도안 2열 레이아웃 */
+  .modal-body {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  .diagram-panel {
+    background: #fdf8f2; border-radius: 14px;
+    padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    border: 1.5px solid #f0e4d0;
+  }
+  .diagram-panel .panel-label {
+    font-size: 11px; font-weight: 700; color: #a07850;
+    letter-spacing: 0.5px; text-transform: uppercase;
+  }
+  .text-panel { display: flex; flex-direction: column; gap: 10px; }
+  .text-panel .panel-label {
+    font-size: 11px; font-weight: 700; color: #a07850;
+    letter-spacing: 0.5px; text-transform: uppercase;
+  }
+  .modal table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .modal th {
+    background: #f5ede3; color: #7b5c3a; padding: 7px 8px;
+    font-weight: 700; border: 1px solid #e8ddd0; text-align: center; font-size: 12px;
+  }
+  .modal td { padding: 5px 8px; border: 1px solid #f0e8dc; text-align: center; font-size: 12px; }
+  .modal .ri { background: #fffde7; }
+  .modal .rf { background: #e8f4fd; }
+  .modal .rd { background: #fce4ec; }
+  .modal .rn { background: #e8f5e9; color: #2e7d32; font-size: 11px; }
+
+  /* 범례 */
+  .diag-legend { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  .diag-legend span {
+    display: flex; align-items: center; gap: 4px;
+    font-size: 10px; color: #7b5c3a;
+  }
+  .diag-legend .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+  .modal-tip {
+    margin-top: 14px; background: #fdf6ee;
+    border-left: 4px solid #f9a825; border-radius: 0 10px 10px 0;
+    padding: 11px 14px; font-size: 12.5px; color: #7b5c3a; line-height: 1.75;
+    grid-column: 1 / -1;
+  }
+
+  @media (max-width: 600px) {
+    .modal-body { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🧶 코바늘 도안 자동 생성</h1>
+  <p>인형 사진을 업로드하면 코바늘 도안을 자동으로 만들어드려요</p>
+</div>
+
+<div class="api-bar">
+  <label>🔑 Anthropic API Key</label>
+  <input type="password" id="apiKey" placeholder="sk-ant-api03-...  (입력하면 AI가 사진을 실제 분석해요)">
+  <button class="eye-btn" onclick="toggleKey()">👁</button>
+</div>
+
+
+<div class="main-row">
+  <div class="left-col">
+    <div class="upload-box">
+      <input type="file" accept="image/*" id="fileInput" onchange="handleUpload(event)">
+      <img id="previewImg" alt="미리보기">
+      <div class="upload-placeholder" id="uploadPlaceholder">
+        <div class="upload-icon">📷</div>
+        <div class="upload-label">사진 업로드</div>
+        <div class="upload-sub">클릭하여 이미지 선택</div>
+      </div>
+    </div>
+    <button class="analyze-btn" id="analyzeBtn" onclick="analyze()" disabled>도안 생성하기</button>
+    <div class="error-box" id="errorBox"></div>
+  </div>
+
+  <div class="arrow">⇒</div>
+
+  <div class="result-box">
+    <div class="empty-state" id="emptyState">
+      <div class="big">🐣</div>
+      <p>사진을 업로드하고<br>도안 생성하기를 눌러주세요</p>
+    </div>
+    <div class="loading-state" id="loadingState">
+      <div class="spinner"></div>
+      <p id="loadingMsg">분석 중이에요…</p>
+    </div>
+    <div class="result-content" id="resultContent">
+      <div class="result-title">🔧 <span id="resultName"></span></div>
+      <div class="summary-tags" id="summaryTags"></div>
+      <div class="content-area">
+        <div class="bunny-wrap" id="bunnyWrap">
+          <svg width="210" height="260" viewBox="0 0 210 260">
+            <ellipse cx="80" cy="222" rx="20" ry="24" fill="#f0e4d0" stroke="#d4b896" stroke-width="1.8"/>
+            <ellipse cx="130" cy="222" rx="20" ry="24" fill="#f0e4d0" stroke="#d4b896" stroke-width="1.8"/>
+            <ellipse cx="105" cy="172" rx="48" ry="55" fill="#f5ead8" stroke="#d4b896" stroke-width="1.8"/>
+            <ellipse cx="60"  cy="172" rx="14" ry="32" fill="#f0e4d0" stroke="#d4b896" stroke-width="1.5" transform="rotate(-12 60 172)"/>
+            <ellipse cx="150" cy="172" rx="14" ry="32" fill="#f0e4d0" stroke="#d4b896" stroke-width="1.5" transform="rotate(12 150 172)"/>
+            <ellipse cx="80"  cy="38"  rx="13" ry="42" fill="#f5ead8" stroke="#d4b896" stroke-width="1.6" transform="rotate(-8 80 55)"/>
+            <ellipse cx="130" cy="38"  rx="13" ry="42" fill="#f5ead8" stroke="#d4b896" stroke-width="1.6" transform="rotate(8 130 55)"/>
+            <circle cx="105" cy="100" r="50" fill="#f5ead8" stroke="#d4b896" stroke-width="1.8"/>
+            <ellipse cx="105" cy="64" rx="38" ry="9" fill="#ffe082" stroke="#f9a825" stroke-width="1.5"/>
+            <rect x="70" y="54" width="70" height="16" rx="5" fill="#ffe082" stroke="#f9a825" stroke-width="1.5"/>
+            <ellipse cx="105" cy="54" rx="33" ry="8" fill="#ffe082" stroke="#f9a825" stroke-width="1.2"/>
+            <path d="M68 64 Q76 57 84 64 Q92 71 100 64 Q108 57 116 64 Q124 71 132 64 Q140 57 146 64" fill="none" stroke="#f9a825" stroke-width="1.6"/>
+            <circle cx="91"  cy="103" r="5" fill="#222"/>
+            <circle cx="119" cy="103" r="5" fill="#222"/>
+            <circle cx="92.5"  cy="101.5" r="1.6" fill="white"/>
+            <circle cx="120.5" cy="101.5" r="1.6" fill="white"/>
+            <path d="M100 112 L105 118 L110 112" fill="none" stroke="#e91e8c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <polygon points="76,195 87,195 82,230" fill="#ff8a60" stroke="#e06040" stroke-width="1.2"/>
+            <path d="M78,195 Q73,183 76,177" stroke="#388e3c" stroke-width="2" fill="none" stroke-linecap="round"/>
+            <path d="M82,194 Q80,181 84,177" stroke="#4caf50" stroke-width="2" fill="none" stroke-linecap="round"/>
+            <path d="M86,195 Q91,183 88,177" stroke="#388e3c" stroke-width="2" fill="none" stroke-linecap="round"/>
+            <path d="M142,148 Q128,170 118,195" stroke="#4caf50" stroke-width="2" fill="none" stroke-dasharray="4,3"/>
+          </svg>
+          <div id="partButtons"></div>
+        </div>
+        <div class="parts-list" id="partsList"></div>
+      </div>
+      <div class="hint">각 부분 클릭 시 그림도안 + 글도안 함께 보기</div>
+    </div>
+  </div>
+</div>
+
+<!-- 모달 -->
+<div class="modal-overlay" id="overlay" onclick="handleOverlayClick(event)">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div class="modal-header">
+      <h2 id="mTitle"></h2>
+      <div class="msub" id="mSub"></div>
+    </div>
+    <div class="modal-body" id="modalBody">
+      <!-- 그림도안 + 글도안 동적 삽입 -->
+    </div>
+  </div>
+</div>
+
+<script>
+// ── 색상 상수 ──────────────────────
+const C_INC  = '#ffe57a'; // 늘리기
+const C_FLAT = '#90caf9'; // 평뜨기
+const C_DEC  = '#f48fb1'; // 줄이기
+const C_NOTE = '#a5d6a7'; // 체크포인트
+const C_BASE = '#f5ead8'; // 기본
+const C_STR  = '#d4b896'; // 외곽선
+
+function rowColor(cls) {
+  if (cls === 'ri') return C_INC;
+  if (cls === 'rf') return C_FLAT;
+  if (cls === 'rd') return C_DEC;
+  if (cls === 'rn') return C_NOTE;
+  return C_BASE;
+}
+
+// ── 그림도안 생성 ───────────────────
+function buildDiagramSVG(part) {
+  const e = part.emoji || '';
+  const l = part.label || '';
+  if (['👂'].includes(e) || l.includes('귀'))        return svgEar(part);
+  if (['💪'].includes(e) || l.includes('팔'))        return svgArm(part);
+  if (['🦵'].includes(e) || l.includes('다리'))      return svgLeg(part);
+  if (['🎩'].includes(e) || l.includes('모자') || l.includes('햇')) return svgHat(part);
+  if (['🥕'].includes(e) || l.includes('당근'))      return svgCarrot(part);
+  return svgCircle(part); // 머리, 몸통 등 기본 원형
+}
+
+/* 원형 동심원 다이어그램 (머리, 몸통) */
+function svgCircle(part) {
+  const rows = (part.rows || []).filter(r => r[3] !== 'rn');
+  const n = rows.length;
+  const W = 200, H = 200, cx = 100, cy = 100;
+  const maxR = 85, minR = 6;
+  const step = n > 1 ? (maxR - minR) / (n - 1) : 0;
+
+  let circles = '';
+  // 바깥→안 순서로 그려 안쪽이 위에 표시
+  for (let i = n - 1; i >= 0; i--) {
+    const r = maxR - i * step;
+    const fill = rowColor(rows[i][3]);
+    const stroke = C_STR;
+    circles += `<circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`;
+  }
+  // 중심점
+  circles += `<circle cx="${cx}" cy="${cy}" r="${minR}" fill="${C_STR}"/>`;
+  circles += `<text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="7" fill="white" font-weight="bold">MR</text>`;
+
+  // 라벨 (중요 단만)
+  let labels = '';
+  const labelIdxs = getLabelIdxs(rows);
+  labelIdxs.forEach(i => {
+    const r = maxR - i * step;
+    const angle = -70 * (Math.PI / 180);
+    const lx = (cx + (r - 1) * Math.cos(angle)).toFixed(1);
+    const ly = (cy + (r - 1) * Math.sin(angle)).toFixed(1);
+    labels += `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="7.5" fill="#5a3e2b" font-weight="600">${rows[i][2]}</text>`;
+    // 단 번호 선
+    const ox = (cx + r * Math.cos(angle - 0.3)).toFixed(1);
+    const oy = (cy + r * Math.sin(angle - 0.3)).toFixed(1);
+    const ox2 = (cx + (r + 10) * Math.cos(angle - 0.3)).toFixed(1);
+    const oy2 = (cy + (r + 10) * Math.sin(angle - 0.3)).toFixed(1);
+    labels += `<line x1="${ox}" y1="${oy}" x2="${ox2}" y2="${oy2}" stroke="#c8b49a" stroke-width="0.8"/>`;
+  });
+
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    ${circles}${labels}
+  </svg>`;
+}
+
+/* 귀 (긴 납작 타원) */
+function svgEar(part) {
+  const rows = (part.rows || []).filter(r => r[3] !== 'rn');
+  const n = rows.length;
+  const W = 120, H = 220, cx = 60, totalH = 180, topY = 20;
+  const bh = n > 0 ? totalH / n : totalH;
+
+  let bands = `<clipPath id="earClip"><ellipse cx="${cx}" cy="${topY + totalH/2}" rx="38" ry="${totalH/2}" /></clipPath>`;
+  bands += `<ellipse cx="${cx}" cy="${topY + totalH/2}" rx="38" ry="${totalH/2}" fill="${C_BASE}" stroke="${C_STR}" stroke-width="1.5"/>`;
+  for (let i = 0; i < n; i++) {
+    const y = topY + i * bh;
+    const fill = rowColor(rows[i][3]);
+    bands += `<rect x="${cx-38}" y="${y.toFixed(1)}" width="76" height="${bh.toFixed(1)}" fill="${fill}" opacity="0.75" clip-path="url(#earClip)"/>`;
+  }
+  bands += `<ellipse cx="${cx}" cy="${topY + totalH/2}" rx="38" ry="${totalH/2}" fill="none" stroke="${C_STR}" stroke-width="1.8"/>`;
+
+  // 핵심 단 라벨
+  let labels = '';
+  getLabelIdxs(rows).forEach(i => {
+    const y = topY + (i + 0.5) * bh;
+    labels += `<text x="${cx + 42}" y="${y.toFixed(1)}" font-size="8" fill="#5a3e2b" alignment-baseline="middle">${rows[i][0]} (${rows[i][2]}코)</text>`;
+    labels += `<line x1="${cx+38}" y1="${y.toFixed(1)}" x2="${cx+41}" y2="${y.toFixed(1)}" stroke="#c8b49a" stroke-width="0.8"/>`;
+  });
+
+  return `<svg width="160" height="${H}" viewBox="0 0 160 ${H}" xmlns="http://www.w3.org/2000/svg">
+    <defs>${bands.match(/<clipPath.*?<\/clipPath>/s)?.[0]||''}</defs>
+    ${bands.replace(/<clipPath.*?<\/clipPath>/s,'')}${labels}
+  </svg>`;
+}
+
+/* 팔 (중간 타원) */
+function svgArm(part) {
+  const rows = (part.rows || []).filter(r => r[3] !== 'rn');
+  const n = rows.length;
+  const W = 120, H = 200, cx = 55, totalH = 160, topY = 20;
+  const bh = n > 0 ? totalH / n : totalH;
+
+  let out = `<defs><clipPath id="armClip"><ellipse cx="${cx}" cy="${topY+totalH/2}" rx="30" ry="${totalH/2}"/></clipPath></defs>`;
+  out += `<ellipse cx="${cx}" cy="${topY+totalH/2}" rx="30" ry="${totalH/2}" fill="${C_BASE}" stroke="${C_STR}" stroke-width="1.5"/>`;
+  for (let i = 0; i < n; i++) {
+    const y = topY + i * bh;
+    out += `<rect x="${cx-30}" y="${y.toFixed(1)}" width="60" height="${bh.toFixed(1)}" fill="${rowColor(rows[i][3])}" opacity="0.8" clip-path="url(#armClip)"/>`;
+  }
+  out += `<ellipse cx="${cx}" cy="${topY+totalH/2}" rx="30" ry="${totalH/2}" fill="none" stroke="${C_STR}" stroke-width="1.8"/>`;
+
+  let labels = '';
+  getLabelIdxs(rows).forEach(i => {
+    const y = topY + (i + 0.5) * bh;
+    labels += `<text x="${cx+34}" y="${y.toFixed(1)}" font-size="8" fill="#5a3e2b" alignment-baseline="middle">${rows[i][0]} (${rows[i][2]}코)</text>`;
+    labels += `<line x1="${cx+30}" y1="${y.toFixed(1)}" x2="${cx+33}" y2="${y.toFixed(1)}" stroke="#c8b49a" stroke-width="0.8"/>`;
+  });
+
+  return `<svg width="160" height="${H}" viewBox="0 0 160 ${H}" xmlns="http://www.w3.org/2000/svg">${out}${labels}</svg>`;
+}
+
+/* 다리 (발바닥 + 튜브) */
+function svgLeg(part) {
+  const rows = (part.rows || []).filter(r => r[3] !== 'rn');
+  const n = rows.length;
+  const W = 160, H = 210;
+  // 발바닥 영역 rows 0~4, 다리 튜브 rows 5+
+  const footRows = rows.slice(0, Math.min(5, n));
+  const legRows  = rows.slice(5);
+  const footH = 50, legH = 130, legTopY = 70;
+  const cx = 76, fry = 35, frx = 52, fry2 = 18;
+
+  let out = `<defs><clipPath id="fClip"><ellipse cx="${cx}" cy="${fry}" rx="${frx}" ry="${fry2}"/></clipPath>
+    <clipPath id="lClip"><rect x="${cx-24}" y="${legTopY}" width="48" height="${legH}"/></clipPath></defs>`;
+
+  // 발바닥 배경
+  out += `<ellipse cx="${cx}" cy="${fry}" rx="${frx}" ry="${fry2}" fill="${C_BASE}" stroke="${C_STR}" stroke-width="1.5"/>`;
+  footRows.forEach((r, i) => {
+    const bh = fry2 * 2 / footRows.length;
+    out += `<rect x="${cx-frx}" y="${(fry-fry2+i*bh).toFixed(1)}" width="${frx*2}" height="${bh.toFixed(1)}" fill="${rowColor(r[3])}" opacity="0.75" clip-path="url(#fClip)"/>`;
+  });
+  out += `<ellipse cx="${cx}" cy="${fry}" rx="${frx}" ry="${fry2}" fill="none" stroke="${C_STR}" stroke-width="1.8"/>`;
+  out += `<text x="${cx}" y="${fry+4}" text-anchor="middle" font-size="8" fill="#5a3e2b" font-weight="600">발바닥</text>`;
+
+  // 연결선
+  out += `<line x1="${cx-24}" y1="${legTopY}" x2="${cx-24}" y2="${fry+fry2}" stroke="${C_STR}" stroke-width="1"/>`;
+  out += `<line x1="${cx+24}" y1="${legTopY}" x2="${cx+24}" y2="${fry+fry2}" stroke="${C_STR}" stroke-width="1"/>`;
+
+  // 다리 튜브
+  const bn = legRows.length || 1;
+  const bh = legH / bn;
+  out += `<rect x="${cx-24}" y="${legTopY}" width="48" height="${legH}" rx="18" fill="${C_BASE}" stroke="${C_STR}" stroke-width="1.5"/>`;
+  legRows.forEach((r, i) => {
+    out += `<rect x="${cx-24}" y="${(legTopY+i*bh).toFixed(1)}" width="48" height="${bh.toFixed(1)}" fill="${rowColor(r[3])}" opacity="0.8" clip-path="url(#lClip)"/>`;
+  });
+  out += `<rect x="${cx-24}" y="${legTopY}" width="48" height="${legH}" rx="18" fill="none" stroke="${C_STR}" stroke-width="1.8"/>`;
+
+  // 라벨
+  let labels = '';
+  getLabelIdxs(legRows).forEach(i => {
+    const y = legTopY + (i + 0.5) * bh;
+    labels += `<text x="${cx+28}" y="${y.toFixed(1)}" font-size="7.5" fill="#5a3e2b" alignment-baseline="middle">${legRows[i][0]} (${legRows[i][2]}코)</text>`;
+  });
+
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${out}${labels}</svg>`;
+}
+
+/* 모자 */
+function svgHat(part) {
+  const rows = part.rows || [];
+  const W = 200, H = 160;
+  // 모자 몸체 rows (챙 제외)
+  const bodyRows = rows.filter(r => !r[0].toString().startsWith('챙'));
+  const brimRows = rows.filter(r => r[0].toString().startsWith('챙'));
+  const cx = 100;
+
+  let out = '';
+  // 모자 꼭대기 동심원 (1~5단)
+  const topRows = bodyRows.slice(0, 5);
+  const maxR = 52, minR = 6;
+  topRows.reverse().forEach((r, i) => {
+    const radius = minR + (maxR - minR) * (i / (topRows.length - 1 || 1));
+    out += `<circle cx="${cx}" cy="52" r="${radius.toFixed(1)}" fill="${rowColor(r[3] || 'ri')}" stroke="${C_STR}" stroke-width="0.8"/>`;
+  });
+  out += `<circle cx="${cx}" cy="52" r="6" fill="${C_STR}"/>`;
+  out += `<text x="${cx}" y="56" text-anchor="middle" font-size="6.5" fill="white" font-weight="bold">MR</text>`;
+
+  // 모자 옆면
+  const sideRows = bodyRows.slice(5);
+  const sideH = 36, sideTopY = 54;
+  const sn = sideRows.length || 1;
+  out += `<defs><clipPath id="hClip"><rect x="${cx-52}" y="${sideTopY}" width="104" height="${sideH}"/></clipPath></defs>`;
+  out += `<rect x="${cx-52}" y="${sideTopY}" width="104" height="${sideH}" fill="${C_BASE}" stroke="${C_STR}" stroke-width="1.5"/>`;
+  sideRows.forEach((r, i) => {
+    const bh = sideH / sn;
+    out += `<rect x="${cx-52}" y="${(sideTopY+i*bh).toFixed(1)}" width="104" height="${bh.toFixed(1)}" fill="${rowColor(r[3])}" opacity="0.8" clip-path="url(#hClip)"/>`;
+  });
+  out += `<rect x="${cx-52}" y="${sideTopY}" width="104" height="${sideH}" fill="none" stroke="${C_STR}" stroke-width="1.8"/>`;
+  out += `<text x="${cx}" y="${sideTopY+sideH/2+4}" text-anchor="middle" font-size="8.5" fill="#5a3e2b" font-weight="600">모자 몸체</text>`;
+
+  // 챙 (물결)
+  const brimY = sideTopY + sideH;
+  const brimH = 26;
+  out += `<ellipse cx="${cx}" cy="${brimY + brimH/2}" rx="70" ry="${brimH/2}" fill="${brimRows.length > 0 ? rowColor(brimRows[0][3]||'ri') : C_INC}" stroke="${C_STR}" stroke-width="1.5" opacity="0.85"/>`;
+  // 물결
+  let wave = `M${cx-70} ${brimY+brimH/2}`;
+  for (let x = cx-70; x < cx+70; x += 18) {
+    wave += ` Q${x+9} ${brimY+4} ${x+18} ${brimY+brimH/2}`;
+  }
+  out += `<path d="${wave}" fill="none" stroke="#e65100" stroke-width="1.5"/>`;
+  out += `<text x="${cx}" y="${brimY+brimH/2+4}" text-anchor="middle" font-size="8" fill="#5a3e2b" font-weight="600">챙 (물결)</text>`;
+
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${out}</svg>`;
+}
+
+/* 당근 */
+function svgCarrot(part) {
+  const rows = (part.rows || []).filter(r => r[0] !== '잎' && r[0] !== '끈');
+  const n = rows.length;
+  const W = 160, H = 220;
+  const tipX = 80, tipY = 195, topLX = 36, topRX = 124, topY = 60;
+  const totalPts = n;
+  const bh = (tipY - topY) / (totalPts || 1);
+
+  let out = `<defs><clipPath id="cClip"><polygon points="${topLX},${topY} ${topRX},${topY} ${tipX},${tipY}"/></clipPath></defs>`;
+  // 배경
+  out += `<polygon points="${topLX},${topY} ${topRX},${topY} ${tipX},${tipY}" fill="${C_BASE}" stroke="${C_STR}" stroke-width="1.5"/>`;
+  // 단별 밴드
+  rows.forEach((r, i) => {
+    const y1 = topY + i * bh;
+    const y2 = y1 + bh;
+    const frac1 = (y1 - topY) / (tipY - topY);
+    const frac2 = (y2 - topY) / (tipY - topY);
+    const x1l = topLX + frac1 * (tipX - topLX);
+    const x1r = topRX - frac1 * (topRX - tipX);
+    const x2l = topLX + frac2 * (tipX - topLX);
+    const x2r = topRX - frac2 * (topRX - tipX);
+    out += `<polygon points="${x1l.toFixed(1)},${y1.toFixed(1)} ${x1r.toFixed(1)},${y1.toFixed(1)} ${x2r.toFixed(1)},${y2.toFixed(1)} ${x2l.toFixed(1)},${y2.toFixed(1)}" fill="${rowColor(r[3])}" opacity="0.85" clip-path="url(#cClip)"/>`;
+  });
+  out += `<polygon points="${topLX},${topY} ${topRX},${topY} ${tipX},${tipY}" fill="none" stroke="${C_STR}" stroke-width="2"/>`;
+
+  // 잎
+  out += `<path d="M68,${topY} Q58,${topY-22} 63,${topY-36}" stroke="#388e3c" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+  out += `<path d="M80,${topY-4} Q78,${topY-26} 83,${topY-38}" stroke="#4caf50" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+  out += `<path d="M92,${topY} Q102,${topY-22} 97,${topY-36}" stroke="#388e3c" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+  out += `<text x="80" y="${topY-44}" text-anchor="middle" font-size="8" fill="#2e7d32" font-weight="600">잎 ch5×3~4</text>`;
+
+  // 끈
+  out += `<path d="M36,${topY+40} Q18,${topY+70} 26,${tipY-20}" stroke="#388e3c" stroke-width="2" fill="none" stroke-dasharray="4,3"/>`;
+  out += `<text x="10" y="${tipY-8}" font-size="7.5" fill="#2e7d32">끈: ch40~45</text>`;
+
+  // 라벨
+  getLabelIdxs(rows).forEach(i => {
+    const midY = topY + (i + 0.5) * bh;
+    out += `<text x="${topRX+8}" y="${midY.toFixed(1)}" font-size="7.5" fill="#5a3e2b" alignment-baseline="middle">${rows[i][0]} (${rows[i][2]}코)</text>`;
+  });
+
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${out}</svg>`;
+}
+
+/* 어떤 단에 라벨을 붙일지 결정 (최대 5개) */
+function getLabelIdxs(rows) {
+  const n = rows.length;
+  if (n === 0) return [];
+  const step = Math.max(1, Math.floor(n / 5));
+  const idxs = [];
+  for (let i = 0; i < n; i += step) idxs.push(i);
+  if (idxs[idxs.length - 1] !== n - 1) idxs.push(n - 1);
+  return idxs;
+}
+
+// ── 샘플 데이터 ───────────────────
+const DEMO_DATA = {
+  name:"🐰 당근가방 토끼 인형", size:"약 20cm", difficulty:"중급 ⭐⭐⭐",
+  needle:"2.5mm", colors:["크림/아이보리","연노랑","주황","초록"],
+  tags:["롭이어","버킷햇","당근크로스백"],
+  parts:[
+    {id:"ear",label:"귀 × 2개",emoji:"👂",sub:"크림색 · 긴 납작 귀 · 솜 거의 X",
+     tip:"⚠️ 솜을 거의 넣지 않고 납작하게 접어 꿰매면 자연스럽게 처집니다.",
+     rows:[["1","MR sc 4","4",""],["2","inc × 4","8","ri"],["3~4","sc 8","8","rf"],
+           ["5","(sc 3, inc) × 2","10","ri"],["6~8","sc 10","10","rf"],
+           ["9","(sc 4, inc) × 2","12","ri"],["10~20","sc 12 (11단 평뜨기)","12","rf"],
+           ["21","(sc 4, dec) × 2","10","rd"],["22~23","sc 10","10","rf"]]},
+    {id:"head",label:"머리",emoji:"🐰",sub:"크림색 · 최대 42코",
+     tip:"👁 안전눈은 반드시 솜 넣기 전(14~15단 줄이기 완료 후)에 달아주세요!",
+     rows:[["1","MR sc 6","6",""],["2","inc × 6","12","ri"],["3","(sc 1, inc) × 6","18","ri"],
+           ["4","(sc 2, inc) × 6","24","ri"],["5","(sc 3, inc) × 6","30","ri"],
+           ["6","(sc 4, inc) × 6","36","ri"],["7","(sc 5, inc) × 6","42","ri"],
+           ["8~13","sc 42 (6단 평뜨기)","42","rf"],["14","(sc 5, dec) × 6","36","rd"],
+           ["15","(sc 4, dec) × 6","30","rd"],["👁","안전눈 달기 → 코 자수 → 솜 채우기","","rn"],
+           ["16","(sc 3, dec) × 6","24","rd"],["17","(sc 2, dec) × 6","18","rd"],
+           ["18","(sc 1, dec) × 6","12","rd"],["19","dec × 6","6","rd"]]},
+    {id:"body",label:"몸통",emoji:"🫀",sub:"크림색 · 최대 30코",
+     tip:"실을 길게 남겨두어 머리 연결에 사용하세요.",
+     rows:[["1","MR sc 6","6",""],["2","inc × 6","12","ri"],["3","(sc 1, inc) × 6","18","ri"],
+           ["4","(sc 2, inc) × 6","24","ri"],["5","(sc 3, inc) × 6","30","ri"],
+           ["6~10","sc 30 (5단 평뜨기)","30","rf"],["11","(sc 3, dec) × 6","24","rd"],
+           ["12~13","sc 24","24","rf"],["14","(sc 2, dec) × 6","18","rd"],
+           ["☁️","솜 채우기","","rn"],["15","sc 18","18","rf"]]},
+    {id:"arm",label:"팔 × 2개",emoji:"💪",sub:"크림색 · 솜 가볍게",
+     tip:"팔은 가볍게 솜을 채워야 자연스럽게 늘어집니다.",
+     rows:[["1","MR sc 6","6",""],["2","inc × 6","12","ri"],["3~4","sc 12","12","rf"],
+           ["5","(sc 2, dec) × 3","9","rd"],["6~14","sc 9 (9단 평뜨기)","9","rf"]]},
+    {id:"leg",label:"다리 × 2개",emoji:"🦵",sub:"크림색 · 솜 빡빡하게!",
+     tip:"솜을 빡빡하게 채워야 서있는 자세가 유지됩니다. 철사 심도 효과적!",
+     rows:[["1","MR sc 6","6",""],["2","inc × 6","12","ri"],["3","(sc 1, inc) × 6","18","ri"],
+           ["4~5","sc 18","18","rf"],["6","sc 6, dec×3, sc 6","15","rd"],
+           ["7","sc 5, dec×2, sc 6","13","rd"],["8~16","sc 13 (9단 평뜨기)","13","rf"]]},
+    {id:"hat",label:"버킷햇",emoji:"🎩",sub:"연노랑 · 몸체 + 물결 챙",
+     tip:"챙은 느슨하게 떠야 물결이 살아납니다. ch 2 → ch 3으로 늘리면 더 큰 물결!",
+     rows:[["1","MR sc 6","6",""],["2","inc × 6","12","ri"],["3","(sc 1, inc) × 6","18","ri"],
+           ["4","(sc 2, inc) × 6","24","ri"],["5","(sc 3, inc) × 6","30","ri"],
+           ["6","BLO sc 30 (뒷고리만)","30",""],["7~10","sc 30 (4단 평뜨기)","30","rf"],
+           ["챙-1","FLO sc 30 (앞고리)","30",""],["챙-2","(sc 1, inc) × 15","45","ri"],
+           ["챙-3","(sc 2, inc) × 15","60","ri"],["챙-4","*(ch 2, sc 1) × 60","물결!",""]]},
+    {id:"carrot",label:"당근 가방",emoji:"🥕",sub:"주황 본체 + 초록 잎·끈",
+     tip:"끈(ch 40~45)을 오른쪽 어깨 → 왼쪽 허리 대각선으로 걸쳐주세요.",
+     rows:[["1","MR sc 4","4",""],["2","inc × 4","8","ri"],["3","(sc 1, inc) × 4","12","ri"],
+           ["4~5","sc 12","12","rf"],["6","(sc 2, dec) × 3","9","rd"],
+           ["7~8","sc 9","9","rf"],["9","(sc 1, dec) × 3","6","rd"],
+           ["잎","ch 5 루프 × 3~4개 (초록)","–",""],["끈","ch 40~45 (초록)","–",""]]}
+  ]
+};
+
+const COLORS    = ['#ff8a65','#42a5f5','#66bb6a','#ef5350','#ab47bc','#ff7043','#fdd835'];
+const POSITIONS = [
+  {top:6,left:52},{top:60,left:162},{top:140,left:162},
+  {top:158,left:4},{top:222,left:136},{top:210,left:14},{top:24,left:162}
+];
+
+let currentData = null, uploadedB64 = null, uploadedMime = null;
+
+// ── 업로드 ───────────────────────
+function handleUpload(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    uploadedMime = file.type || 'image/jpeg';
+    uploadedB64  = ev.target.result.split(',')[1];
+    document.getElementById('previewImg').src = ev.target.result;
+    document.getElementById('previewImg').style.display = 'block';
+    document.getElementById('uploadPlaceholder').style.display = 'none';
+    document.getElementById('analyzeBtn').disabled = false;
+    hideError(); resetResult();
+  };
+  reader.readAsDataURL(file);
+}
+
+// ── 분석 ─────────────────────────
+function analyze() {
+  if (!uploadedB64) { showError('이미지를 먼저 업로드해주세요.'); return; }
+  setLoading(true, '도안을 불러오는 중…');
+  setTimeout(() => { setLoading(false); renderResult(DEMO_DATA); }, 1000);
+}
+
+// ── 결과 렌더링 ───────────────────
+function renderResult(data) {
+  currentData = data;
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('resultContent').classList.add('show');
+  document.getElementById('resultName').textContent = data.name || '도안 결과';
+
+  const tags = [data.size&&`📏 ${data.size}`,data.difficulty&&`⭐ ${data.difficulty}`,data.needle&&`🪡 ${data.needle}`,
+    ...(data.colors||[]).map(c=>`🎨 ${c}`), ...(data.tags||[])].filter(Boolean);
+  document.getElementById('summaryTags').innerHTML = tags.map(t=>`<span class="tag">${t}</span>`).join('');
+
+  const parts = data.parts || [];
+  const btnWrap = document.getElementById('partButtons');
+  btnWrap.innerHTML = '';
+  parts.forEach((p,i) => {
+    const pos = POSITIONS[i]||{top:10+i*30,left:10};
+    const color = COLORS[i%COLORS.length];
+    const btn = document.createElement('button');
+    btn.className = 'part-btn'; btn.dataset.key = p.id;
+    btn.style.cssText = `background:${color};top:${pos.top}px;left:${pos.left}px`;
+    btn.textContent = i+1;
+    btn.onclick = () => openModal(p, i);
+    btnWrap.appendChild(btn);
+  });
+
+  const list = document.getElementById('partsList');
+  list.innerHTML = '';
+  parts.forEach((p,i) => {
+    const color = COLORS[i%COLORS.length];
+    const item = document.createElement('div');
+    item.className = 'part-item'; item.dataset.key = p.id;
+    item.onclick = () => openModal(p, i);
+    item.innerHTML = `<div class="part-dot" style="background:${color}">${i+1}</div><span>${p.emoji||''} ${p.label}</span><span class="pcnt">${p.rows?.length||0}단</span>`;
+    list.appendChild(item);
+  });
+}
+
+// ── 모달 (그림도안 + 글도안) ──────
+function openModal(part, idx) {
+  document.getElementById('mTitle').textContent = `${part.emoji||''} ${part.label}`;
+  document.getElementById('mSub').textContent   = part.sub || '';
+
+  // 그림도안 SVG
+  const svgStr = buildDiagramSVG(part);
+
+  // 글도안 테이블
+  let tableHTML = '<table><tr><th>단</th><th>뜨는 방법</th><th>코수</th></tr>';
+  (part.rows||[]).forEach(r => {
+    tableHTML += `<tr class="${r[3]||''}"><td>${r[0]}</td><td style="text-align:left;padding-left:10px">${r[1]}</td><td>${r[2]}</td></tr>`;
+  });
+  tableHTML += '</table>';
+
+  // 범례
+  const legend = `<div class="diag-legend">
+    <span><i class="dot" style="background:${C_INC}"></i> 늘리기</span>
+    <span><i class="dot" style="background:${C_FLAT}"></i> 평뜨기</span>
+    <span><i class="dot" style="background:${C_DEC}"></i> 줄이기</span>
+    <span><i class="dot" style="background:${C_NOTE}"></i> 체크</span>
+  </div>`;
+
+  document.getElementById('modalBody').innerHTML = `
+    <div class="diagram-panel">
+      <div class="panel-label">🖼 그림 도안</div>
+      ${svgStr}
+      ${legend}
+    </div>
+    <div class="text-panel">
+      <div class="panel-label">📋 글 도안</div>
+      ${tableHTML}
+    </div>
+    <div class="modal-tip" id="mTip">${part.tip||''}</div>`;
+
+  // 하이라이트
+  document.querySelectorAll('.part-btn,.part-item').forEach(b=>b.classList.remove('lit'));
+  document.querySelectorAll(`[data-key="${part.id}"]`).forEach(b=>b.classList.add('lit'));
+  document.getElementById('overlay').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('overlay').classList.remove('open');
+  document.querySelectorAll('.part-btn,.part-item').forEach(b=>b.classList.remove('lit'));
+}
+function handleOverlayClick(e) { if(e.target===document.getElementById('overlay')) closeModal(); }
+
+function setLoading(on, msg) {
+  document.getElementById('emptyState').style.display = on ? 'none' : '';
+  document.getElementById('loadingState').classList.toggle('show', on);
+  if (msg) document.getElementById('loadingMsg').textContent = msg;
+  if (!on) document.getElementById('loadingState').classList.remove('show');
+  document.getElementById('analyzeBtn').disabled = on;
+  document.getElementById('analyzeBtn').textContent = on ? '분석 중…' : '도안 생성하기';
+}
+function resetResult() {
+  currentData = null;
+  document.getElementById('resultContent').classList.remove('show');
+  document.getElementById('emptyState').style.display = '';
+  document.getElementById('partButtons').innerHTML = '';
+  document.getElementById('partsList').innerHTML = '';
+  document.getElementById('summaryTags').innerHTML = '';
+}
+function showError(msg) { const el=document.getElementById('errorBox'); el.textContent=msg; el.classList.add('show'); setLoading(false); }
+function hideError() { document.getElementById('errorBox').classList.remove('show'); }
+
+document.addEventListener('keydown', e => { if(e.key==='Escape') closeModal(); });
+</script>
+</body>
+</html>

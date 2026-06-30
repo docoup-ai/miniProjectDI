@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <!-- 페이지 메타 정보 -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="뜨개 인형 사진을 업로드하면 30초 안에 도안을 자동 생성해주는 서비스">
+
+    <title>{% block title %}뜨개 인형 도안 생성 서비스{% endblock %}</title>
+
+    <!-- CSS 파일 링크 -->
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+
+    <!-- 추가 스타일 (페이지별) -->
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <!-- ── 헤더 ────────────────────────────────────── -->
+    <header class="header">
+        <div class="header-container">
+            <div class="logo">
+                <h1>🧶 뜨개 인형 도안 생성</h1>
+                <p class="subtitle">사진으로 자동 도안 만들기</p>
+            </div>
+            <nav class="nav">
+                <a href="/" class="nav-link {% if request.url.path == '/' %}active{% endif %}">
+                    업로드
+                </a>
+                <!-- 추후 추가 메뉴: 도움말, 예제 등 -->
+            </nav>
+        </div>
+    </header>
+
+    <!-- ── 메인 콘텐츠 ─────────────────────────────── -->
+    <main class="main-content">
+        <div class="container">
+            <!-- 각 페이지(index.html 등)가 여기 자리에 들어옵니다 -->
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+
+    <!-- ── 푸터 ────────────────────────────────────── -->
+    <footer class="footer">
+        <div class="footer-container">
+            <p>&copy; 2026 뜨개 인형 도안 생성 서비스. All rights reserved.</p>
+            <p class="footer-note">
+                사용하신 이미지는 생성 후 즉시 삭제되며, 개인정보는 수집하지 않습니다.
+            </p>
+        </div>
+    </footer>
+
+    <!-- ── JavaScript 파일 ────────────────────────── -->
+    <script src="{{ url_for('static', path='js/main.js') }}"></script>
+
+    <!-- 추가 스크립트 (페이지별) -->
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

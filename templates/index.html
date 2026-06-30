@@ -1,0 +1,671 @@
+{% extends "base.html" %}
+
+{% block title %}뜨개 인형 도안 생성 - 사진 업로드{% endblock %}
+
+{% block content %}
+<div class="upload-container">
+    <!-- ── 페이지 제목 ────────────────────────────── -->
+    <div class="page-header">
+        <h2>뜨개 인형 사진을 업로드하세요</h2>
+        <p class="description">30초 안에 자동으로 도안을 생성해드립니다</p>
+    </div>
+
+    <!-- ── 에러/성공 메시지 ────────────────────────── -->
+    <div id="message-container"></div>
+
+    <!-- ── 메인 콘텐츠 ────────────────────────────── -->
+    <div class="upload-section">
+        <!-- S1. 드래그&드롭 영역 ──────────────────── -->
+        <div class="card">
+            <div id="drop-zone" class="drop-zone">
+                <div class="drop-zone-content">
+                    <p class="drop-zone-icon">📸</p>
+                    <p class="drop-zone-text">
+                        사진을 여기로 드래그하거나<br>
+                        아래 버튼으로 선택하세요
+                    </p>
+                </div>
+            </div>
+
+            <!-- 숨겨진 파일 입력 필드 -->
+            <input
+                type="file"
+                id="file-input"
+                multiple
+                accept="image/*"
+                style="display: none;"
+            >
+
+            <!-- 파일 선택 버튼 -->
+            <button id="select-files-btn" class="btn btn-secondary" style="width: 100%; margin-top: 16px;">
+                📁 파일 선택 (최대 3장)
+            </button>
+        </div>
+
+        <!-- S2. 안내 메시지 ─────────────────────── -->
+        <div class="info-box">
+            <p class="info-title">📌 팁</p>
+            <ul class="info-list">
+                <li>✓ 정면 사진 1장은 필수입니다</li>
+                <li>✓ 측면, 후면 사진을 추가하면 정확도가 올라갑니다</li>
+                <li>✓ 밝은 환경에서 찍은 사진이 더 좋습니다</li>
+                <li>✓ JPG, PNG, HEIC 등 대부분의 이미지 형식을 지원합니다</li>
+            </ul>
+        </div>
+
+        <!-- S3. 업로드된 사진 미리보기 ──────────── -->
+        <div class="preview-section">
+            <h3 class="section-title">업로드된 사진</h3>
+            <div id="preview-container" class="preview-container">
+                <p class="preview-empty">사진을 업로드하면 미리보기가 표시됩니다</p>
+            </div>
+
+            <!-- 사진 개수 표시 -->
+            <div class="photo-count">
+                <span id="photo-count-text">0</span> / 3 장
+            </div>
+
+            <!-- 미리보기 수정 옵션 -->
+            <div id="preview-actions" class="preview-actions" style="display: none;">
+                <button id="clear-all-btn" class="btn btn-danger">모두 제거</button>
+            </div>
+        </div>
+
+        <!-- S4. 도안 생성 버튼 ────────────────────── -->
+        <div class="action-buttons">
+            <button
+                id="generate-btn"
+                class="btn btn-primary btn-large"
+                disabled
+            >
+                🎨 도안 생성하기
+            </button>
+            <p class="button-note">최소 1장 이상의 사진이 필요합니다</p>
+        </div>
+    </div>
+</div>
+
+<!-- ── 로딩 화면 (처음에는 숨겨짐) ───────────── -->
+<div id="loading-container" class="modal" style="display: none;">
+    <div class="modal-content">
+        <div class="spinner"></div>
+        <h3 id="loading-text">뜨개 인형 분석 중...</h3>
+        <p class="loading-note">30초 이내에 완료됩니다</p>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* ── 페이지 헤더 ─────────────────────────── */
+    .page-header {
+        text-align: center;
+        margin-bottom: 40px;
+    }
+
+    .page-header h2 {
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--color-primary);
+        margin-bottom: 8px;
+    }
+
+    .page-header .description {
+        font-size: 16px;
+        color: var(--color-text-light);
+    }
+
+    /* ── 드래그&드롭 영역 ────────────────────── */
+    .drop-zone {
+        border: 2px dashed var(--color-secondary);
+        border-radius: var(--border-radius);
+        padding: 40px 20px;
+        text-align: center;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        background-color: rgba(232, 212, 196, 0.3);
+    }
+
+    .drop-zone:hover {
+        border-color: var(--color-primary);
+        background-color: rgba(139, 111, 71, 0.05);
+    }
+
+    .drop-zone.drag-over {
+        border-color: var(--color-primary);
+        background-color: rgba(139, 111, 71, 0.1);
+        box-shadow: 0 0 10px rgba(139, 111, 71, 0.2);
+    }
+
+    .drop-zone-icon {
+        font-size: 48px;
+        margin-bottom: 12px;
+    }
+
+    .drop-zone-text {
+        font-size: 16px;
+        color: var(--color-text);
+    }
+
+    /* ── 안내 메시지 (팁) ────────────────────── */
+    .info-box {
+        background-color: #FFF3CD;
+        border-left: 4px solid #FFC107;
+        padding: var(--spacing-lg);
+        border-radius: var(--border-radius);
+        margin: var(--spacing-lg) 0;
+    }
+
+    .info-title {
+        font-weight: 700;
+        color: #856404;
+        margin-bottom: var(--spacing-sm);
+    }
+
+    .info-list {
+        list-style: none;
+        color: #856404;
+    }
+
+    .info-list li {
+        padding: 4px 0;
+        font-size: 14px;
+    }
+
+    /* ── 미리보기 섹션 ──────────────────────── */
+    .preview-section {
+        margin: var(--spacing-lg) 0;
+    }
+
+    .section-title {
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--color-primary);
+        margin-bottom: var(--spacing-md);
+    }
+
+    .preview-container {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: var(--spacing-md);
+        min-height: 150px;
+        background-color: var(--color-white);
+        border-radius: var(--border-radius);
+        padding: var(--spacing-lg);
+        border: 1px solid var(--color-border);
+    }
+
+    .preview-empty {
+        grid-column: 1 / -1;
+        text-align: center;
+        color: var(--color-text-light);
+        padding: 40px 20px;
+    }
+
+    /* 미리보기 이미지 아이템 */
+    .preview-item {
+        position: relative;
+        border-radius: var(--border-radius);
+        overflow: hidden;
+        background-color: var(--color-accent);
+    }
+
+    .preview-item img {
+        width: 100%;
+        height: 150px;
+        object-fit: cover;
+        display: block;
+    }
+
+    .preview-item-remove {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        background-color: rgba(0, 0, 0, 0.6);
+        color: white;
+        border: none;
+        border-radius: 4px;
+        width: 28px;
+        height: 28px;
+        cursor: pointer;
+        font-size: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: background-color 0.2s ease;
+    }
+
+    .preview-item-remove:hover {
+        background-color: rgba(231, 76, 60, 0.8);
+    }
+
+    .preview-item-order {
+        position: absolute;
+        bottom: 4px;
+        left: 4px;
+        background-color: var(--color-primary);
+        color: white;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    /* 사진 개수 표시 */
+    .photo-count {
+        font-size: 14px;
+        color: var(--color-text-light);
+        margin-top: var(--spacing-md);
+        text-align: right;
+    }
+
+    /* 미리보기 액션 버튼 */
+    .preview-actions {
+        margin-top: var(--spacing-md);
+        text-align: right;
+    }
+
+    /* ── 액션 버튼 ──────────────────────────── */
+    .action-buttons {
+        text-align: center;
+        margin-top: var(--spacing-xl);
+        padding-top: var(--spacing-lg);
+        border-top: 1px solid var(--color-border);
+    }
+
+    .btn-large {
+        padding: var(--spacing-md) var(--spacing-xl);
+        font-size: 18px;
+        width: 100%;
+        max-width: 400px;
+    }
+
+    .btn-large:disabled {
+        background-color: #CCC;
+        cursor: not-allowed;
+        opacity: 0.6;
+    }
+
+    .button-note {
+        font-size: 12px;
+        color: var(--color-text-light);
+        margin-top: var(--spacing-sm);
+    }
+
+    /* ── 모달 (로딩 화면) ────────────────────── */
+    .modal {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+    }
+
+    .modal-content {
+        background-color: var(--color-white);
+        padding: var(--spacing-xl);
+        border-radius: var(--border-radius);
+        text-align: center;
+        max-width: 400px;
+    }
+
+    .modal-content h3 {
+        margin-top: var(--spacing-lg);
+        color: var(--color-primary);
+    }
+
+    .loading-note {
+        font-size: 14px;
+        color: var(--color-text-light);
+        margin-top: var(--spacing-sm);
+    }
+
+    /* ── 반응형 디자인 ──────────────────────── */
+    @media (max-width: 768px) {
+        .page-header h2 {
+            font-size: 24px;
+        }
+
+        .preview-container {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
+        .btn-large {
+            max-width: 100%;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .drop-zone {
+            padding: 30px 15px;
+        }
+
+        .drop-zone-icon {
+            font-size: 32px;
+        }
+
+        .preview-container {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // ── 업로드 화면 전역 변수 ──────────────────
+    let uploadedFiles = [];  // 업로드된 파일 저장소
+    const MAX_FILES = 3;     // 최대 업로드 파일 수
+
+    // ── DOM 요소 캐싱 ────────────────────────
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const selectFilesBtn = document.getElementById('select-files-btn');
+    const previewContainer = document.getElementById('preview-container');
+    const photoCountText = document.getElementById('photo-count-text');
+    const previewActions = document.getElementById('preview-actions');
+    const clearAllBtn = document.getElementById('clear-all-btn');
+    const generateBtn = document.getElementById('generate-btn');
+    const messageContainer = document.getElementById('message-container');
+    const loadingContainer = document.getElementById('loading-container');
+
+    // ── 파일 선택 버튼 클릭 이벤트 ──────────
+    selectFilesBtn.addEventListener('click', () => {
+        fileInput.click();
+    });
+
+    // ── 파일 입력 변경 이벤트 ──────────────
+    fileInput.addEventListener('change', (e) => {
+        handleFileSelection(Array.from(e.target.files));
+    });
+
+    // ── 드래그 오버 이벤트 ──────────────────
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('drag-over');
+    });
+
+    dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('drag-over');
+    });
+
+    // ── 드롭 이벤트 ────────────────────────
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('drag-over');
+
+        const files = Array.from(e.dataTransfer.files);
+        const imageFiles = files.filter(file => file.type.startsWith('image/'));
+
+        if (imageFiles.length === 0) {
+            showError('이미지 파일을 선택해주세요');
+            return;
+        }
+
+        handleFileSelection(imageFiles);
+    });
+
+    // ── 파일 선택 처리 함수 ────────────────
+    function handleFileSelection(files) {
+        // 최대 파일 수 초과 확인
+        if (uploadedFiles.length + files.length > MAX_FILES) {
+            showError(`최대 ${MAX_FILES}장까지만 업로드할 수 있습니다`);
+            return;
+        }
+
+        // 파일을 저장소에 추가
+        uploadedFiles.push(...files);
+
+        // UI 업데이트
+        updatePreview();
+        updatePhotoCount();
+        updateGenerateButton();
+    }
+
+    // ── 미리보기 업데이트 함수 ──────────────
+    function updatePreview() {
+        if (uploadedFiles.length === 0) {
+            previewContainer.innerHTML = '<p class="preview-empty">사진을 업로드하면 미리보기가 표시됩니다</p>';
+            previewActions.style.display = 'none';
+            return;
+        }
+
+        previewContainer.innerHTML = '';
+        previewActions.style.display = 'block';
+
+        uploadedFiles.forEach((file, index) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const item = document.createElement('div');
+                item.className = 'preview-item';
+                item.innerHTML = `
+                    <img src="${e.target.result}" alt="미리보기 ${index + 1}">
+                    <button class="preview-item-remove" data-index="${index}" title="제거">✕</button>
+                    <span class="preview-item-order">${index + 1}</span>
+                `;
+
+                // 제거 버튼 이벤트
+                item.querySelector('.preview-item-remove').addEventListener('click', () => {
+                    uploadedFiles.splice(index, 1);
+                    updatePreview();
+                    updatePhotoCount();
+                    updateGenerateButton();
+                });
+
+                previewContainer.appendChild(item);
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    // ── 사진 개수 업데이트 함수 ────────────
+    function updatePhotoCount() {
+        photoCountText.textContent = uploadedFiles.length;
+    }
+
+    // ── 생성 버튼 활성화 여부 결정 함수 ────
+    function updateGenerateButton() {
+        if (uploadedFiles.length > 0) {
+            generateBtn.disabled = false;
+            generateBtn.textContent = '🎨 도안 생성하기';
+        } else {
+            generateBtn.disabled = true;
+            generateBtn.textContent = '🎨 도안 생성하기';
+        }
+    }
+
+    // ── 모두 제거 버튼 이벤트 ────────────────
+    clearAllBtn.addEventListener('click', () => {
+        uploadedFiles = [];
+        updatePreview();
+        updatePhotoCount();
+        updateGenerateButton();
+    });
+
+    // ── 도안 생성 버튼 이벤트 ────────────────
+    generateBtn.addEventListener('click', async () => {
+        if (uploadedFiles.length === 0) {
+            showError('사진을 선택해주세요');
+            return;
+        }
+
+        // 생성 버튼 비활성화 (중복 클릭 방지)
+        generateBtn.disabled = true;
+
+        // 로딩 표시
+        showLoading('📸 사진 업로드 중...', 'loading-container');
+
+        try {
+            // 파일 업로드
+            const response = await uploadFiles('/api/upload', uploadedFiles);
+
+            console.log('✅ 업로드 성공:', response);
+
+            // 세션 ID 저장 (Phase 3에서 도안 생성할 때 사용)
+            sessionStorage.setItem('session_id', response.session_id);
+
+            // 성공 메시지 표시
+            messageContainer.innerHTML = `
+                <div class="alert alert-success">
+                    ✅ ${response.message}<br>
+                    <small>이제 도안 생성을 진행합니다...</small>
+                </div>
+            `;
+
+            // ── Phase 3: Claude Vision API로 도안 생성 ────
+            const sessionId = response.session_id;
+            await generatePlanWithAI(sessionId);
+
+        } catch (error) {
+            console.error('❌ 업로드 실패:', error);
+            showError('파일 업로드에 실패했습니다: ' + error.message);
+        } finally {
+            // 생성 버튼 다시 활성화
+            generateBtn.disabled = false;
+            hideLoading('loading-container');
+        }
+    });
+
+    // ── 에러 표시 함수 (main.js 재정의) ─────
+    function showError(message) {
+        messageContainer.innerHTML = `<div class="alert alert-error">${message}</div>`;
+        setTimeout(() => {
+            messageContainer.innerHTML = '';
+        }, 5000);
+    }
+
+    // ── 로딩 표시 함수 (main.js 재정의) ─────
+    function showLoading(message, containerId) {
+        const container = document.getElementById(containerId);
+        if (container) {
+            container.style.display = 'flex';
+        }
+    }
+
+    // ── 도안 생성 함수 (Phase 3) ──────────────
+    /**
+     * Claude Vision API를 사용해 뜨개 인형 도안을 생성하고,
+     * 완료될 때까지 진행 상태를 폴링합니다.
+     *
+     * @param {string} sessionId - 업로드된 이미지의 세션 ID
+     */
+    async function generatePlanWithAI(sessionId) {
+        try {
+            // ── 1. 도안 생성 요청 ──────────────────
+            console.log('🎨 Claude Vision API로 도안 생성 요청...');
+
+            const generateResponse = await postRequest('/api/generate', {
+                session_id: sessionId
+            });
+
+            console.log('📋 생성 작업 시작:', generateResponse);
+
+            const jobId = generateResponse.job_id;
+
+            // ── 2. 진행 상태 폴링 ──────────────────
+            // 30초마다 진행 상태를 확인합니다
+            let isCompleted = false;
+            let pollCount = 0;
+            const maxPolls = 10;  // 최대 10회 폴링 (30초 * 10 = 300초)
+
+            while (!isCompleted && pollCount < maxPolls) {
+                // 2초 대기 후 상태 확인 (Claude 처리 시간 고려)
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                pollCount++;
+
+                console.log(`⏳ 상태 확인 중... (${pollCount}/${maxPolls})`);
+
+                try {
+                    const statusResponse = await getRequest(`/api/generate/${jobId}`);
+
+                    if (statusResponse.status === 'completed') {
+                        // ── 3. 도안 생성 완료 ──────────────
+                        isCompleted = true;
+
+                        console.log('✅ 도안 생성 완료!', statusResponse.plan);
+
+                        // 로딩 숨기기
+                        const loadingContainer = document.getElementById('loading-container');
+                        if (loadingContainer) {
+                            loadingContainer.style.display = 'none';
+                        }
+
+                        // ── Phase 4: 도안 데이터 저장 및 페이지 전환 ────────
+                        console.log('📐 생성된 도안 정보:');
+                        console.log('  제목:', statusResponse.plan.title);
+                        console.log('  난이도:', statusResponse.plan.difficulty);
+                        console.log('  예상 크기:', statusResponse.plan.estimated_size);
+                        console.log('  필요 재료:', statusResponse.plan.materials);
+                        console.log('  부위 정보:', statusResponse.plan.patterns);
+                        console.log('  뜨는 순서:', statusResponse.plan.instructions);
+
+                        // 도안 데이터를 sessionStorage에 저장
+                        // (viewer.html 페이지에서 JavaScript로 로드됩니다)
+                        sessionStorage.setItem('plan_data', JSON.stringify(statusResponse.plan));
+                        sessionStorage.setItem('session_id', sessionId);
+                        sessionStorage.setItem('job_id', jobId);
+
+                        // 성공 메시지 표시 후 도안 뷰어 페이지로 이동 (1초 후)
+                        messageContainer.innerHTML = `
+                            <div class="alert alert-success">
+                                ✨ ${statusResponse.message}<br>
+                                <small>도안 뷰어로 이동 중...</small>
+                            </div>
+                        `;
+
+                        // 도안 뷰어 페이지로 이동
+                        setTimeout(() => {
+                            window.location.href = '/plan';
+                        }, 1000);
+
+                    } else if (statusResponse.status === 'failed') {
+                        // ── 3-2. 도안 생성 실패 ────────────
+                        isCompleted = true;
+
+                        console.error('❌ 도안 생성 실패:', statusResponse.error);
+
+                        const loadingContainer = document.getElementById('loading-container');
+                        if (loadingContainer) {
+                            loadingContainer.style.display = 'none';
+                        }
+
+                        showError(`도안 생성 실패: ${statusResponse.error}`);
+                    }
+
+                } catch (error) {
+                    console.error('❌ 상태 확인 중 오류:', error);
+                    // 폴링 계속 진행
+                }
+            }
+
+            // 최대 폴링 횟수 초과
+            if (!isCompleted) {
+                console.error('⏰ 도안 생성 타임아웃 (30초 초과)');
+                showError('도안 생성 시간이 초과했습니다. 다시 시도해주세요.');
+
+                const loadingContainer = document.getElementById('loading-container');
+                if (loadingContainer) {
+                    loadingContainer.style.display = 'none';
+                }
+            }
+
+        } catch (error) {
+            console.error('❌ 도안 생성 중 오류:', error);
+            showError('도안 생성 중 오류가 발생했습니다: ' + error.message);
+
+            const loadingContainer = document.getElementById('loading-container');
+            if (loadingContainer) {
+                loadingContainer.style.display = 'none';
+            }
+        }
+    }
+
+    console.log('✅ 업로드 화면 로드됨');
+</script>
+{% endblock %}
